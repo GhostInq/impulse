@@ -151,14 +151,20 @@ fn the_search_holds_the_listed_games_and_a_record_per_other_title_with_a_trainer
 }
 
 #[test]
-fn the_trainer_picker_lists_records_with_a_trainer_its_titles_then_its_installs_records_first() {
-    let list = listed(catalog(), None);
-    assert_eq!(list.trainer_records(&list.games[0]), [1, 4, 2]);
+fn the_trainer_picker_opens_on_the_games_own_records_its_titles_its_installs_records_then_alike_names() {
     let mut all = catalog();
     all[0].exe = Some("echoes.exe".into());
-    all.push(with_exe(record("wand:8", "dx", "gog:1", Some(&[1])), "echoes.exe"));
-    let list = listed(all, None);
-    assert_eq!(list.trainer_records(&list.games[0]), [1, 4, 5, 2]);
+    // A collection's other game lists the same store id with its own version file: not the game's own.
+    let collected = model::Game { name: "Another Game".into(), ..with_exe(record("wand:9", "c", "gog:1", Some(&[1])), "other.exe") };
+    let unrelated = model::Game { name: "007 First Light".into(), ..record("wand:10", "z", "steam:10", Some(&[1])) };
+    all.extend([with_exe(record("wand:8", "dx", "gog:1", Some(&[1])), "echoes.exe"), collected, unrelated]);
+    let mut list = listed(all, None);
+    let (order, own) = list.trainer_records(&list.games[0]);
+    assert_eq!((&order[..own], order.len()), (&[1, 4, 5, 2][..], 6));
+    // The trainer in use is the game's own, whatever its name.
+    list.relink(link("wand:10"));
+    let (order, own) = list.trainer_records(&list.games[0]);
+    assert_eq!(&order[..own], [1, 4, 7, 5, 2]);
 }
 
 #[test]

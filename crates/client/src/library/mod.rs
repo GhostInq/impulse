@@ -231,24 +231,20 @@ impl Library {
         }
     }
 
-    /// The catalog's records with a trainer, by index, in the trainer picker's order: `game`'s title first, then the
-    /// other editions of its install, then the likest to its name.
-    pub fn trainer_records(&self, game: &Game) -> Vec<usize> {
+    /// The catalog's records with a trainer, by index, in the trainer picker's order, and how many lead it as `game`'s
+    /// own: its title's and the one in use, its install's other records, those named alike. The rest follow by likeness.
+    pub fn trainer_records(&self, game: &Game) -> (Vec<usize>, usize) {
         let with: Vec<usize> = (0..self.catalog.len()).filter(|&at| self.catalog[at].trainer.is_some()).collect();
-        let mut order: Vec<usize> =
-            titles::likeness(&game.name, with.iter().map(|&at| self.catalog[at].name.as_str())).into_iter().map(|at| with[at]).collect();
-        let same = one_install(game);
+        let likest = titles::likeness(&game.name, with.iter().map(|&at| self.catalog[at].name.as_str())).into_iter().map(|at| with[at]);
+        let (same, in_use) = (one_install(game), game.trained_by());
         let group = |record: &model::Game| {
-            if record.title_id == game.source.title_id {
-                0
-            } else if same(record) {
-                1
-            } else {
-                2
-            }
+            let title = record.title_id == game.source.title_id || in_use.is_some_and(|used| used.id == record.id);
+            [title, same(record), titles::alike(&record.name, &game.source.name)].iter().position(|&is| is).unwrap_or(3)
         };
-        order.sort_by_key(|&at| group(&self.catalog[at]));
-        order
+        let mut order: Vec<(usize, usize)> = likest.map(|at| (group(&self.catalog[at]), at)).collect();
+        order.sort_by_key(|&(group, _)| group);
+        let own = order.iter().take_while(|&&(group, _)| group < 3).count();
+        (order.into_iter().map(|(_, at)| at).collect(), own)
     }
 }
 
