@@ -1,6 +1,7 @@
 mod collections;
 mod editions;
 mod imports;
+mod picker;
 mod search;
 
 use std::{env, fs, path::PathBuf, process};
@@ -295,17 +296,6 @@ fn the_search_holds_the_listed_games_and_a_record_per_other_title_with_a_trainer
     let row = |id: &str, listed| (id.to_owned(), listed);
     assert_eq!(finds, [row("wand:1", true), row("wand:3", false), row("wand:7", false), row("wand:10", false)]);
     assert_eq!(searched(&list.finds(), "deluxe"), [0], "the edition's name finds the install standing for it");
-}
-
-#[test]
-fn the_trainer_picker_lists_records_with_a_trainer_its_titles_then_its_installs_records_first() {
-    let list = listed(catalog(), None);
-    assert_eq!(list.trainer_records(&list.games[0]), [1, 4, 2]);
-    let mut all = catalog();
-    all[0].exe = Some("echoes.exe".into());
-    all.push(with_exe(record("wand:8", "dx", "gog:1", Some(&[1])), "echoes.exe"));
-    let list = listed(all, None);
-    assert_eq!(list.trainer_records(&list.games[0]), [1, 4, 5, 2]);
 }
 
 #[test]

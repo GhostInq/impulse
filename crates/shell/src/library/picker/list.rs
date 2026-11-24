@@ -1,5 +1,5 @@
 //! The name list: which catalog game an executable is, a catalog game for one none matched by name, or a listed game's
-//! trainer by its title's other records first then every trainer by likeness of name.
+//! trainer: it opens on the game's own records, and any other trainer is found by name.
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -27,8 +27,8 @@ pub(super) enum Purpose {
     Which(Found),
     /// A catalog game for an executable none matched, by name: added at once.
     Add { exe: PathBuf },
-    /// `current`: the record whose trainer the game uses now.
-    Trainer { game: GameId, current: Option<Ref> },
+    /// `current`: the record whose trainer the game uses now; `own`: the leading choices that are the game's own.
+    Trainer { game: GameId, current: Option<Ref>, own: usize },
 }
 
 impl Purpose {
@@ -81,12 +81,13 @@ impl GamePicker {
     pub fn trainer(&mut self, id: &GameId, window: &mut Window, cx: &mut Context<Self>) {
         let library = self.library.read(cx);
         let (Some(list), Some(game)) = (library.list(), library.game(id)) else { return };
-        let choices = list.trainer_records(game).into_iter().map(|at| Choice::of(&list.catalog, at)).collect();
+        let (records, own) = list.trainer_records(game);
+        let choices = records.into_iter().map(|at| Choice::of(&list.catalog, at)).collect();
         let subject = match &game.store {
             Some(store) => format!("{}  {store}", game.name),
             None => game.name.to_string(),
         };
-        let purpose = Purpose::Trainer { game: id.clone(), current: game.trainer_link().cloned() };
+        let purpose = Purpose::Trainer { game: id.clone(), current: game.trainer_link().cloned(), own };
         let games = list.catalog.clone();
         self.open_list(purpose, games, choices, subject.into(), window, cx);
     }
@@ -145,6 +146,7 @@ impl GamePicker {
         let rows = match &list.purpose {
             // The whole catalog waits for a name.
             Purpose::Add { .. } if query.is_empty() => Vec::new(),
+            Purpose::Trainer { own, .. } if query.is_empty() => (0..*own).collect(),
             _ => (0..choices.len()).filter(|&at| choices[at].search.contains(&query)).collect(),
         };
         list.filter.show(rows);

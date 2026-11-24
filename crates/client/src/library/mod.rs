@@ -402,25 +402,23 @@ impl Library {
         groups
     }
 
-    /// The catalog's records with a trainer, by index, in the trainer picker's order: `game`'s title first, then the
-    /// other editions of its install, then the likest to its name.
-    pub fn trainer_records(&self, game: &Game) -> Vec<usize> {
+    /// The catalog's records with a trainer, by index, in the trainer picker's order, and how many lead it as `game`'s
+    /// own: its title's and the one in use, its install's other records, those named alike. The rest follow by likeness.
+    pub fn trainer_records(&self, game: &Game) -> (Vec<usize>, usize) {
         let with: Vec<usize> = (0..self.catalog.len()).filter(|&at| self.catalog[at].trainer.is_some()).collect();
-        let mut order: Vec<usize> =
-            titles::likeness(&game.name, with.iter().map(|&at| self.catalog[at].name.as_str())).into_iter().map(|at| with[at]).collect();
+        let likest = titles::likeness(&game.name, with.iter().map(|&at| self.catalog[at].name.as_str())).into_iter().map(|at| with[at]);
         let ids = game.launcher_ids();
         let same = |record: &model::Game| ids.clone().any(|(own, id)| launchers::same_install(record, own, id));
+        let (in_use, name) = (game.trainer_link(), game.record.as_deref().map_or(&*game.name, |own| own.name.as_str()));
         let group = |record: &model::Game| {
-            if game.record.as_deref().is_some_and(|own| title(own) == title(record)) {
-                0
-            } else if same(record) || game.matches().any(|matched| matched.record == record.id) {
-                1
-            } else {
-                2
-            }
+            let titled = game.record.as_deref().is_some_and(|own| title(own) == title(record)) || in_use == Some(&record.id);
+            let install = same(record) || game.matches().any(|matched| matched.record == record.id);
+            [titled, install, titles::alike(&record.name, name)].iter().position(|&is| is).unwrap_or(3)
         };
-        order.sort_by_key(|&at| group(&self.catalog[at]));
-        order
+        let mut order: Vec<(usize, usize)> = likest.map(|at| (group(&self.catalog[at]), at)).collect();
+        order.sort_by_key(|&(group, _)| group);
+        let own = order.iter().take_while(|&&(group, _)| group < 3).count();
+        (order.into_iter().map(|(_, at)| at).collect(), own)
     }
 }
 
